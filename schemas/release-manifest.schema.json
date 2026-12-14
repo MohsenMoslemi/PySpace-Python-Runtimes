@@ -13,7 +13,7 @@
     "architecture": {"const": "arm64-v8a"},
     "minimumAndroidApi": {"type": "integer", "minimum": 30},
     "bridgeAbi": {"type": "integer", "minimum": 1},
-    "jniClass": {"const": "com.codespace.ide.runtime.Python315Native"},
+    "jniClass": {"const": "com.codespace.ide.runtime.PythonRuntimeNative"},
     "loadPolicy": {"const": "isolated-python-host-process"},
     "prefixArchive": {"$ref": "#/$defs/archive"},
     "bridgeArchive": {"$ref": "#/$defs/bridgeArchive"}
