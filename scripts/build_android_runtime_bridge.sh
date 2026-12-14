@@ -45,7 +45,34 @@ OUTPUT_DIR="$(realpath "$OUTPUT_DIR")"
   -o "$OUTPUT_DIR/lib/libpyspace_python_cli.so" "$CLI_SOURCE" \
   -lpython"$PYTHON_MAJOR_MINOR" -llog -ldl -lm
 chmod 755 "$OUTPUT_DIR/lib/libpyspace_python_cli.so"
-find "$LIB_DIR" -maxdepth 1 \( -type f -o -type l \) -name '*.so*' -exec cp -L -f -t "$OUTPUT_DIR/lib" {} +
+# The CPython build prefix may also contain host-side shared libraries (for
+# example libcrypto.so from the build/host environment). Never copy those into
+# the Android bundle. Inspect each candidate before copying it; only AArch64
+# ELF shared libraries are eligible. Required Android support libraries are
+# checked again below, so skipping a host library cannot silently produce an
+# incomplete runtime.
+while IFS= read -r -d '' candidate; do
+  if ! "$READELF" -h "$candidate" >/dev/null 2>&1; then
+    echo "Invalid shared-library candidate (not ELF): $candidate" >&2
+    exit 5
+  fi
+  if "$READELF" -h "$candidate" | grep -q 'Machine:.*AArch64'; then
+    cp -L -f "$candidate" "$OUTPUT_DIR/lib/"
+  else
+    echo "Skipping non-Android-ARM64 shared library: $candidate"
+  fi
+done < <(find "$LIB_DIR" -maxdepth 1 \( -type f -o -type l \) -name '*.so*' -print0)
+
+# Ensure all mandatory CPython and PySpace libraries made it into the bundle
+# and are actually Android ARM64 ELF files.
+for required in "libpython${PYTHON_MAJOR_MINOR}.so" libcrypto_python.so libssl_python.so libsqlite3_python.so; do
+  required_path="$OUTPUT_DIR/lib/$required"
+  [[ -f "$required_path" ]] || { echo "Required Android ARM64 library was not bundled: $required" >&2; exit 5; }
+  "$READELF" -h "$required_path" | grep -q 'Machine:.*AArch64' || {
+    echo "Required library is not Android ARM64: $required_path" >&2
+    exit 5
+  }
+done
 # Every bundled ELF resolves private dependencies beside itself. Android public
 # system libraries (libc/libm/libdl/liblog/libz) remain provided by Android.
 for f in "$OUTPUT_DIR"/lib/*.so*; do
