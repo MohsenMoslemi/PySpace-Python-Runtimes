@@ -1,0 +1,5 @@
+/build/
+/release/
+/cpython/
+*.tmp
+*.part

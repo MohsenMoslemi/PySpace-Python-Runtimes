@@ -9,7 +9,7 @@ This repository is the public distribution registry used by PySpace. Runtime pac
 - Architecture: `arm64-v8a` / AArch64.
 - Minimum Android API: 30 (Android 11).
 - Runtime implementation: CPython built for Android, not GNU/Linux/PRoot.
-- A Bridge is version-matched to one CPython release and carries an explicit ABI.
+- A Bridge is version-matched to one CPython release and carries an explicit ABI. All versions use the stable JNI class `com.codespace.ide.runtime.PythonRuntimeNative`; the selected Bridge is loaded only in that version’s isolated host process.
 - Each CPython version is loaded in the dedicated `:python_runtime` process. Different CPython versions are never loaded side-by-side in one process.
 - The Bridge package contains its JNI library, standalone Terminal launcher, and the private shared-library set. Android public system libraries such as `libc.so`, `libm.so`, `libdl.so`, `liblog.so`, and `libz.so` are provided by Android.
 
