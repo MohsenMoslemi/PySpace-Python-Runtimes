@@ -20,8 +20,8 @@ TARGET="aarch64-linux-android${ANDROID_API_LEVEL}"
 INCLUDE_DIR="$PYTHON_PREFIX/include/python$PYTHON_MAJOR_MINOR"
 LIB_DIR="$PYTHON_PREFIX/lib"
 PYTHON_LIB="$LIB_DIR/libpython$PYTHON_MAJOR_MINOR.so"
-BRIDGE_SOURCE="$ROOT/native/python3152_bridge.c"
-CLI_SOURCE="$ROOT/native/python3152_cli.c"
+BRIDGE_SOURCE="$ROOT/native/python_runtime_bridge.c"
+CLI_SOURCE="$ROOT/native/python_runtime_cli.c"
 PATCHELF="$(command -v patchelf || true)"
 for required in "$CLANG" "$READELF" "$NM" "$PATCHELF" "$INCLUDE_DIR/Python.h" "$INCLUDE_DIR/patchlevel.h" "$PYTHON_LIB" "$BRIDGE_SOURCE" "$CLI_SOURCE" "$ROOT/native/input_broker.c" "$ROOT/native/input_broker.h" "$ROOT/native/pyspace_execution_cancel.h"; do
   [[ -n "$required" && -f "$required" ]] || { echo "Missing required build input: $required" >&2; exit 3; }
@@ -88,7 +88,7 @@ for f in "$OUTPUT_DIR"/lib/*.so*; do
 done
 SYMBOLS="$("$NM" -D --defined-only "$OUTPUT_DIR/lib/libpyspace_python.so")"
 for symbol in nativeBridgeAbi nativeInitialize nativeProbeExpression nativeExecuteSource nativeReleaseNotebookSession nativeCreateVirtualEnv nativePrepareExecution nativeCancelExecution nativeIsCancellationRequested; do
-  grep -q "Java_com_codespace_ide_runtime_Python315Native_${symbol}$" <<<"$SYMBOLS" || { echo "Missing JNI export: $symbol" >&2; exit 6; }
+  grep -q "Java_com_codespace_ide_runtime_PythonRuntimeNative_${symbol}$" <<<"$SYMBOLS" || { echo "Missing JNI export: $symbol" >&2; exit 6; }
 done
 cat > "$OUTPUT_DIR/bridge-manifest.json" <<JSON
 {
@@ -98,7 +98,7 @@ cat > "$OUTPUT_DIR/bridge-manifest.json" <<JSON
   "architecture": "aarch64",
   "androidApiLevel": ${ANDROID_API_LEVEL},
   "bridgeAbi": 3,
-  "jniClass": "com.codespace.ide.runtime.Python315Native",
+  "jniClass": "com.codespace.ide.runtime.PythonRuntimeNative",
   "bridgeLibrary": "lib/libpyspace_python.so",
   "terminalLauncher": "lib/libpyspace_python_cli.so",
   "pythonLibrary": "lib/libpython${PYTHON_MAJOR_MINOR}.so",

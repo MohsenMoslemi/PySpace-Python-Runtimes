@@ -11,7 +11,7 @@ assert manifest["architecture"] == "arm64-v8a"
 assert manifest["minimumAndroidApi"] >= 30
 assert manifest["runtimeId"] == "android-cpython-" + manifest["pythonVersion"]
 assert manifest["loadPolicy"] == "isolated-python-host-process"
-assert manifest["jniClass"] == "com.codespace.ide.runtime.Python315Native"
+assert manifest["jniClass"] == "com.codespace.ide.runtime.PythonRuntimeNative"
 
 for spec_name in ("prefixArchive", "bridgeArchive"):
     spec = manifest[spec_name]
