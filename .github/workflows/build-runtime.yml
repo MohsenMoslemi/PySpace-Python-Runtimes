@@ -1,0 +1,166 @@
+name: Build and publish Android CPython runtime
+on:
+  workflow_dispatch:
+    inputs:
+      python_version:
+        description: Exact official CPython version/tag (for example 3.13.18)
+        required: true
+        default: '3.13.18'
+        type: string
+      android_api_level:
+        description: Minimum Android API (PySpace currently requires 30)
+        required: true
+        default: '30'
+        type: choice
+        options: ['30']
+permissions:
+  contents: write
+jobs:
+  build-and-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      PYTHON_VERSION: ${{ inputs.python_version }}
+      ANDROID_API_LEVEL: ${{ inputs.android_api_level }}
+      CPYTHON_HOST: aarch64-linux-android
+    steps:
+      - name: Checkout runtime registry
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Validate requested CPython version
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PYTHON_VERSION" =~ ^3\.[0-9]+\.[0-9]+$ ]]
+          [[ "$ANDROID_API_LEVEL" == '30' ]]
+      - name: Checkout official CPython tag
+        uses: actions/checkout@v4
+        with:
+          repository: python/cpython
+          ref: v${{ inputs.python_version }}
+          path: cpython
+          fetch-depth: 1
+      - name: Set up host Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Configure Android SDK and install CPython-pinned NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          test -d "$SDK_ROOT"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          test -n "$SDKMANAGER"
+          ENV_SH="$(find cpython/Android cpython/Platforms/Android -name android-env.sh -print -quit 2>/dev/null || true)"
+          test -n "$ENV_SH"
+          ANDROID_SCRIPT_DIR="$(dirname "$ENV_SH")"
+          NDK_VERSION="$(sed -n 's/^ndk_version=\([0-9.]*\).*/\1/p;T;q' "$ENV_SH")"
+          test -n "$NDK_VERSION"
+          { yes || true; } | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "ndk;$NDK_VERSION"
+          NDK_DIR="$SDK_ROOT/ndk/$NDK_VERSION"
+          test -x "$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          {
+            echo "ANDROID_HOME=$SDK_ROOT"
+            echo "ANDROID_SDK_ROOT=$SDK_ROOT"
+            echo "ANDROID_NDK_HOME=$NDK_DIR"
+            echo "ANDROID_SCRIPT_DIR=$ANDROID_SCRIPT_DIR"
+          } >> "$GITHUB_ENV"
+      - name: Install host build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config curl wget git patchelf \
+            libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev \
+            libffi-dev liblzma-dev uuid-dev libgdbm-dev libncursesw5-dev xz-utils
+      - name: Verify official CPython source tag
+        run: |
+          set -euo pipefail
+          test "$(git -C cpython describe --tags --exact-match)" = "v$PYTHON_VERSION"
+          grep -q "#define PY_VERSION[[:space:]]*\"$PYTHON_VERSION\"" cpython/Include/patchlevel.h
+      - name: Build Android ARM64 CPython prefix
+        working-directory: cpython
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f "../$ANDROID_SCRIPT_DIR/android.py" ]]; then
+            ANDROID_CMD="../$ANDROID_SCRIPT_DIR/android.py"
+          else
+            ANDROID_CMD="../$ANDROID_SCRIPT_DIR"
+          fi
+          python3 "$ANDROID_CMD" configure-build
+          python3 "$ANDROID_CMD" make-build
+          test -d cross-build/build
+          python3 "$ANDROID_CMD" configure-host "$CPYTHON_HOST"
+          python3 "$ANDROID_CMD" make-host "$CPYTHON_HOST"
+          python3 "$ANDROID_CMD" package "$CPYTHON_HOST"
+      - name: Prepare CPython prefix and build matching PySpace Bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t packages < <(find "cpython/cross-build/$CPYTHON_HOST/dist" -maxdepth 1 -type f -name '*.tar.gz' | sort)
+          test "${#packages[@]}" -eq 1
+          mkdir -p build/runtime-prefix
+          tar -xzf "${packages[0]}" -C build/runtime-prefix
+          PYTHON_PREFIX="$(find build/runtime-prefix -type f -path "*/include/python${PYTHON_VERSION%.*}/Python.h" -print -quit | sed 's#/include/python[^/]*/Python.h$##')"
+          test -n "$PYTHON_PREFIX"
+          mkdir -p build/bridge
+          PYTHON_PREFIX="$PYTHON_PREFIX" PYTHON_VERSION="$PYTHON_VERSION" \
+            ANDROID_API_LEVEL="$ANDROID_API_LEVEL" ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
+            OUTPUT_DIR="$PWD/build/bridge" bash scripts/build_android_runtime_bridge.sh
+          mkdir -p release
+          cp "${packages[0]}" "release/cpython-${PYTHON_VERSION}-android-arm64.tar.gz"
+          tar -C build/bridge --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
+            -czf "release/pyspace-bridge-${PYTHON_VERSION}-android-arm64.tar.gz" .
+          python3 - <<'PY'
+          import hashlib, json, os, tarfile
+          from pathlib import Path
+          out = Path('release')
+          version = os.environ['PYTHON_VERSION']
+          prefix_file = out / f'cpython-{version}-android-arm64.tar.gz'
+          bridge_file = out / f'pyspace-bridge-{version}-android-arm64.tar.gz'
+          with tarfile.open(prefix_file, 'r:gz') as archive:
+              unpacked = sum(m.size for m in archive.getmembers() if m.isfile() and m.name.startswith('prefix/'))
+          def item(path):
+              return {'file': path.name, 'format': 'tar.gz', 'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'compressedBytes': path.stat().st_size}
+          prefix = item(prefix_file); prefix.update({'unpackedBytes': unpacked, 'archivePrefix': 'prefix/'})
+          bridge = item(bridge_file); bridge.update({'manifest': 'bridge-manifest.json', 'jniLibrary': 'lib/libpyspace_python.so', 'terminalLauncher': 'lib/libpyspace_python_cli.so', 'pythonLibrary': f'lib/libpython{version.rsplit(".",1)[0]}.so'})
+          bridge_manifest = json.loads(tarfile.open(bridge_file, 'r:gz').extractfile('./bridge-manifest.json').read())
+          data = {'schemaVersion': 1, 'runtimeId': f'android-cpython-{version}', 'implementation': 'CPython', 'pythonVersion': version, 'architecture': 'arm64-v8a', 'minimumAndroidApi': int(os.environ['ANDROID_API_LEVEL']), 'bridgeAbi': bridge_manifest['bridgeAbi'], 'jniClass': bridge_manifest['jniClass'], 'loadPolicy': bridge_manifest['loadPolicy'], 'prefixArchive': prefix, 'bridgeArchive': bridge}
+          (out / 'release-manifest.json').write_text(json.dumps(data, indent=2) + '\n')
+          sums = []
+          for path in (prefix_file, bridge_file, out / 'release-manifest.json'):
+              sums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}")
+          (out / 'SHA256SUMS').write_text('\n'.join(sums) + '\n')
+          PY
+          python3 scripts/validate_release.py release
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h build/bridge/lib/libpyspace_python.so | grep -q 'Machine:.*AArch64'
+          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h build/bridge/lib/libpyspace_python_cli.so | grep -q 'Machine:.*AArch64'
+      - name: Publish GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="python-$PYTHON_VERSION"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" release/release-manifest.json release/SHA256SUMS \
+              --title "CPython $PYTHON_VERSION · Android ARM64" \
+              --notes "Android ARM64 CPython prefix and matching PySpace JNI Bridge. Minimum Android API: $ANDROID_API_LEVEL. Bridge ABI: 3."
+          fi
+          gh release upload "$TAG" release/cpython-*.tar.gz release/pyspace-bridge-*.tar.gz release/release-manifest.json release/SHA256SUMS --clobber
+      - name: Update public runtime catalog
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 scripts/update_catalog.py release/release-manifest.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add catalog.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish CPython $PYTHON_VERSION runtime catalog entry"
+            git push origin HEAD:main
+          fi

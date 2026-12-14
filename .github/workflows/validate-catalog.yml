@@ -1,1 +1,50 @@
-
+name: Validate runtime catalog
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'catalog.json'
+      - 'schemas/**'
+      - 'scripts/**'
+  pull_request:
+    paths:
+      - 'catalog.json'
+      - 'schemas/**'
+      - 'scripts/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Validate catalog structure
+        run: |
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          p = Path('catalog.json')
+          data = json.loads(p.read_text())
+          assert data.get('schemaVersion') == 1
+          assert data.get('repository') == 'MohsenMoslemi/PySpace-Python-Runtimes'
+          assert isinstance(data.get('runtimes'), list)
+          seen = set()
+          for item in data['runtimes']:
+              assert re.fullmatch(r'android-cpython-\d+\.\d+\.\d+', item['id'])
+              assert item['id'] not in seen
+              seen.add(item['id'])
+              assert item['architecture'] == 'arm64-v8a'
+              assert item['minimumAndroidApi'] >= 30
+              assert item['bridgeAbi'] > 0
+              for key in ('manifestUrl',):
+                  assert item[key].startswith('https://github.com/MohsenMoslemi/PySpace-Python-Runtimes/releases/download/')
+              for key in ('prefixArchive', 'bridgeArchive'):
+                  package = item[key]
+                  assert package['url'].startswith('https://github.com/MohsenMoslemi/PySpace-Python-Runtimes/releases/download/')
+                  assert re.fullmatch(r'[a-f0-9]{64}', package['sha256'])
+          print(f"Validated {len(data['runtimes'])} runtime entries")
+          PY
