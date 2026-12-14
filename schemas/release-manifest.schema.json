@@ -1,1 +1,49 @@
-
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/MohsenMoslemi/PySpace-Python-Runtimes/main/schemas/release-manifest.schema.json",
+  "title": "PySpace Android CPython release manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "runtimeId", "implementation", "pythonVersion", "architecture", "minimumAndroidApi", "bridgeAbi", "jniClass", "loadPolicy", "prefixArchive", "bridgeArchive"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "runtimeId": {"type": "string", "pattern": "^android-cpython-[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "implementation": {"const": "CPython"},
+    "pythonVersion": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "architecture": {"const": "arm64-v8a"},
+    "minimumAndroidApi": {"type": "integer", "minimum": 30},
+    "bridgeAbi": {"type": "integer", "minimum": 1},
+    "jniClass": {"const": "com.codespace.ide.runtime.Python315Native"},
+    "loadPolicy": {"const": "isolated-python-host-process"},
+    "prefixArchive": {"$ref": "#/$defs/archive"},
+    "bridgeArchive": {"$ref": "#/$defs/bridgeArchive"}
+  },
+  "$defs": {
+    "archive": {
+      "type": "object", "additionalProperties": false,
+      "required": ["file", "format", "sha256", "compressedBytes", "unpackedBytes", "archivePrefix"],
+      "properties": {
+        "file": {"type": "string", "pattern": "^[A-Za-z0-9._-]+\\.tar\\.gz$"},
+        "format": {"const": "tar.gz"},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "compressedBytes": {"type": "integer", "minimum": 1},
+        "unpackedBytes": {"type": "integer", "minimum": 1},
+        "archivePrefix": {"const": "prefix/"}
+      }
+    },
+    "bridgeArchive": {
+      "type": "object", "additionalProperties": false,
+      "required": ["file", "format", "sha256", "compressedBytes", "manifest", "jniLibrary", "terminalLauncher", "pythonLibrary"],
+      "properties": {
+        "file": {"type": "string", "pattern": "^[A-Za-z0-9._-]+\\.tar\\.gz$"},
+        "format": {"const": "tar.gz"},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "compressedBytes": {"type": "integer", "minimum": 1},
+        "manifest": {"const": "bridge-manifest.json"},
+        "jniLibrary": {"const": "lib/libpyspace_python.so"},
+        "terminalLauncher": {"const": "lib/libpyspace_python_cli.so"},
+        "pythonLibrary": {"type": "string", "pattern": "^lib/libpython[0-9]+\\.[0-9]+\\.so$"}
+      }
+    }
+  }
+}
