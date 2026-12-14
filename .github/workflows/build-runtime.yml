@@ -148,7 +148,7 @@ jobs:
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" release/release-manifest.json release/SHA256SUMS \
               --title "CPython $PYTHON_VERSION · Android ARM64" \
-              --notes "Android ARM64 CPython prefix and matching PySpace JNI Bridge. Minimum Android API: $ANDROID_API_LEVEL. Bridge ABI: 3."
+              --notes "Android ARM64 CPython prefix and matching PySpace JNI Bridge. Minimum Android API: $ANDROID_API_LEVEL. Bridge ABI: 4."
           fi
           gh release upload "$TAG" release/cpython-*.tar.gz release/pyspace-bridge-*.tar.gz release/release-manifest.json release/SHA256SUMS --clobber
       - name: Update public runtime catalog
