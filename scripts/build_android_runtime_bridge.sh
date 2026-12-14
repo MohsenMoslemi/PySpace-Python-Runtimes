@@ -97,7 +97,7 @@ cat > "$OUTPUT_DIR/bridge-manifest.json" <<JSON
   "pythonVersion": "${PYTHON_VERSION}",
   "architecture": "aarch64",
   "androidApiLevel": ${ANDROID_API_LEVEL},
-  "bridgeAbi": 3,
+  "bridgeAbi": 4,
   "jniClass": "com.codespace.ide.runtime.PythonRuntimeNative",
   "bridgeLibrary": "lib/libpyspace_python.so",
   "terminalLauncher": "lib/libpyspace_python_cli.so",
