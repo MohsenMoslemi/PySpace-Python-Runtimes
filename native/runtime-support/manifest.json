@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "target": "Android ARM64",
+  "minimumAndroidApi": 24,
+  "components": {
+    "ncursesw": {
+      "file": "lib/libncursesw.so.6",
+      "version": "6.5.20250830",
+      "sha256": "7edee3e43fc2fd17f32bf13e03477d6b48633d726b1da218c5244685b7a6e29c",
+      "elfClass": 2,
+      "elfData": 1,
+      "elfType": 3,
+      "elfMachine": 183,
+      "soname": "libncursesw.so.6",
+      "needed": ["libc.so"],
+      "runpath": "$ORIGIN",
+      "provenance": "Existing PySpace Zsh 5.9.2-2 Android ARM64 runtime payload; its bundled manifest declares an Android API 24+ target."
+    },
+    "terminfo": {
+      "file": "share/terminfo/x/xterm-256color",
+      "terminal": "xterm-256color",
+      "sha256": "d99d67da666c615e66948bf5998e2f0b90db569dc4a3fed13cabd7dfd5a91aa9",
+      "formatMagicLittleEndian": "1e02"
+    }
+  }
+}
