@@ -14,15 +14,15 @@
       "prefixArchive": {
         "file": "cpython-3.13.18-android-arm64.tar.gz",
         "url": "https://github.com/MohsenMoslemi/PySpace-Python-Runtimes/releases/download/python-3.13.18/cpython-3.13.18-android-arm64.tar.gz",
-        "sha256": "b324135cbdc3a5f6134bd3b5123b1fbdc05dad2824f11ffed802f8d5687b52f4",
-        "compressedBytes": 21852124,
-        "unpackedBytes": 75815083
+        "sha256": "63a584df004ff98bb17a17bd3a048591bc376e9212ef8d6d4a36233c679eff0d",
+        "compressedBytes": 22040042,
+        "unpackedBytes": 76204560
       },
       "bridgeArchive": {
         "file": "pyspace-bridge-3.13.18-android-arm64.tar.gz",
         "url": "https://github.com/MohsenMoslemi/PySpace-Python-Runtimes/releases/download/python-3.13.18/pyspace-bridge-3.13.18-android-arm64.tar.gz",
-        "sha256": "ce22971cf6632896547db3f3e4ef7188f31c5cb98761ec7e773f44761e4682b3",
-        "compressedBytes": 7825842
+        "sha256": "415946caee2230cac7e170f95384fe0d9333a607482e56b99d345f03b2116c90",
+        "compressedBytes": 7825917
       }
     }
   ]
