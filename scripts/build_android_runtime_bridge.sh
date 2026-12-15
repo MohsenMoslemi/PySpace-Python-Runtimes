@@ -52,6 +52,10 @@ chmod 755 "$OUTPUT_DIR/lib/libpyspace_python_cli.so"
 # checked again below, so skipping a host library cannot silently produce an
 # incomplete runtime.
 while IFS= read -r -d '' candidate; do
+  if [[ "$(basename "$candidate")" == "libncursesw.so.6" ]]; then
+    echo "Keeping libncursesw.so.6 in the selected CPython prefix (not duplicating it in the Bridge bundle)."
+    continue
+  fi
   if ! "$READELF" -h "$candidate" >/dev/null 2>&1; then
     echo "Invalid shared-library candidate (not ELF): $candidate" >&2
     exit 5

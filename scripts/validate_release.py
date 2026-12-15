@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Validate the immutable artifacts prepared for a PySpace runtime release."""
-import hashlib, json, re, sys, tarfile
+import hashlib, json, re, struct, sys, tarfile
 from pathlib import Path
 
 release = Path(sys.argv[1] if len(sys.argv) > 1 else "release")
@@ -23,6 +23,7 @@ for spec_name in ("prefixArchive", "bridgeArchive"):
 
 version = manifest["pythonVersion"]
 major_minor = ".".join(version.split(".")[:2])
+support_manifest = json.loads((Path(__file__).resolve().parents[1] / "native/runtime-support/manifest.json").read_text())
 with tarfile.open(release / manifest["prefixArchive"]["file"], "r:gz") as archive:
     names = {m.name.removeprefix("./").rstrip("/") for m in archive.getmembers()}
     required = {
@@ -30,9 +31,33 @@ with tarfile.open(release / manifest["prefixArchive"]["file"], "r:gz") as archiv
         "prefix/lib/libpython" + major_minor + ".so",
         "prefix/lib/python" + major_minor + "/os.py",
         "prefix/lib/python" + major_minor + "/lib-dynload",
+        "prefix/lib/python" + major_minor + "/_pyrepl/_minimal_curses.py",
+        "prefix/lib/python" + major_minor + "/_pyrepl/readline.py",
+        "prefix/lib/libncursesw.so.6",
+        "prefix/share/terminfo/x/xterm-256color",
+        "prefix/share/pyspace/runtime-support.json",
     }
     missing = required - names
     assert not missing, f"CPython prefix missing entries: {sorted(missing)}"
+    runtime_support_member = archive.extractfile("prefix/share/pyspace/runtime-support.json")
+    assert runtime_support_member is not None, "Runtime support capability manifest missing from prefix"
+    assert json.loads(runtime_support_member.read()) == support_manifest, "Runtime support manifest differs from pinned build inputs"
+    for component_name in ("ncursesw", "terminfo"):
+        component = support_manifest["components"][component_name]
+        member_name = "prefix/" + component["file"]
+        member = archive.extractfile(member_name)
+        assert member is not None, f"Runtime support payload missing: {member_name}"
+        payload_bytes = member.read()
+        digest = hashlib.sha256(payload_bytes).hexdigest()
+        assert digest == component["sha256"], f"Runtime support SHA-256 mismatch: {member_name}"
+        if component_name == "ncursesw":
+            assert payload_bytes[:4] == b"\x7fELF", "ncursesw payload is not ELF"
+            assert payload_bytes[4] == component["elfClass"], "ncursesw ELF class mismatch"
+            assert payload_bytes[5] == component["elfData"], "ncursesw ELF endianness mismatch"
+            assert struct.unpack_from("<H", payload_bytes, 16)[0] == component["elfType"], "ncursesw ELF type mismatch"
+            assert struct.unpack_from("<H", payload_bytes, 18)[0] == component["elfMachine"], "ncursesw is not AArch64"
+        else:
+            assert payload_bytes[:2].hex() == component["formatMagicLittleEndian"], "xterm-256color terminfo format mismatch"
     payload = sum(m.size for m in archive.getmembers() if m.isfile() and m.name.removeprefix("./").startswith("prefix/"))
     assert payload == manifest["prefixArchive"]["unpackedBytes"], "CPython unpackedBytes mismatch"
 
