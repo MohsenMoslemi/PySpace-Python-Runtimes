@@ -35,6 +35,8 @@ jobs:
           set -euo pipefail
           [[ "$PYTHON_VERSION" =~ ^3\.[0-9]+\.[0-9]+$ ]]
           [[ "$ANDROID_API_LEVEL" == '30' ]]
+      - name: Validate pinned Android runtime support payload
+        run: python3 scripts/test_runtime_support.py
       - name: Checkout official CPython tag
         uses: actions/checkout@v4
         with:
@@ -106,14 +108,35 @@ jobs:
           tar -xzf "${packages[0]}" -C build/runtime-prefix
           PYTHON_PREFIX="$(find build/runtime-prefix -type f -path "*/include/python${PYTHON_VERSION%.*}/Python.h" -print -quit | sed 's#/include/python[^/]*/Python.h$##')"
           test -n "$PYTHON_PREFIX"
-          mkdir -p build/bridge
+          # PyREPL's Android fallback backend calls ncurses through ctypes.
+          # Put the already-audited Android ARM64 ncursesw + xterm terminfo
+          # directly into this versioned CPython prefix, so normal runtime use
+          # does not need to extract/repair these files from another app asset.
+          SUPPORT_DIR="$PWD/native/runtime-support"
+          install -D -m 755 "$SUPPORT_DIR/lib/libncursesw.so.6" \
+            "$PYTHON_PREFIX/lib/libncursesw.so.6"
+          install -D -m 644 "$SUPPORT_DIR/share/terminfo/x/xterm-256color" \
+            "$PYTHON_PREFIX/share/terminfo/x/xterm-256color"
+          install -D -m 644 "$SUPPORT_DIR/manifest.json" \
+            "$PYTHON_PREFIX/share/pyspace/runtime-support.json"
+          NCURSES_READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          "$NCURSES_READELF" -h "$PYTHON_PREFIX/lib/libncursesw.so.6" | grep -q 'Machine:.*AArch64'
+          NCURSES_DYNAMIC="$("$NCURSES_READELF" -d "$PYTHON_PREFIX/lib/libncursesw.so.6")"
+          grep -Fq 'Library soname: [libncursesw.so.6]' <<<"$NCURSES_DYNAMIC"
+          grep -Fq 'Library runpath: [$ORIGIN]' <<<"$NCURSES_DYNAMIC"
+          grep -Fq 'Shared library: [libc.so]' <<<"$NCURSES_DYNAMIC"
+          [[ "$(grep -c '(NEEDED)' <<<"$NCURSES_DYNAMIC")" == '1' ]]
+          test -s "$PYTHON_PREFIX/share/terminfo/x/xterm-256color"
+          mkdir -p build/bridge release
           PYTHON_PREFIX="$PYTHON_PREFIX" PYTHON_VERSION="$PYTHON_VERSION" \
             ANDROID_API_LEVEL="$ANDROID_API_LEVEL" ANDROID_NDK_HOME="$ANDROID_NDK_HOME" \
             OUTPUT_DIR="$PWD/build/bridge" bash scripts/build_android_runtime_bridge.sh
-          mkdir -p release
-          cp "${packages[0]}" "release/cpython-${PYTHON_VERSION}-android-arm64.tar.gz"
+          # Repack the augmented prefix while retaining the strict prefix/ root
+          # expected by PySpace's transactional runtime installer.
+          tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
+            -cf - -C build/runtime-prefix prefix | gzip -n > "release/cpython-${PYTHON_VERSION}-android-arm64.tar.gz"
           tar -C build/bridge --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
-            -czf "release/pyspace-bridge-${PYTHON_VERSION}-android-arm64.tar.gz" .
+            -cf - . | gzip -n > "release/pyspace-bridge-${PYTHON_VERSION}-android-arm64.tar.gz"
           python3 - <<'PY'
           import hashlib, json, os, tarfile
           from pathlib import Path
