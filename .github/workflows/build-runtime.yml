@@ -122,7 +122,8 @@ jobs:
           install -D -m 644 "$SUPPORT_DIR/manifest.json" \
             "$PYTHON_PREFIX/share/pyspace/runtime-support.json"
           NCURSES_READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          "$NCURSES_READELF" -h "$PYTHON_PREFIX/lib/libncursesw.so.6" | grep -q 'Machine:.*AArch64'
+          NCURSES_HEADER="$("$NCURSES_READELF" -h "$PYTHON_PREFIX/lib/libncursesw.so.6")"
+          grep -q 'Machine:.*AArch64' <<<"$NCURSES_HEADER"
           NCURSES_DYNAMIC="$("$NCURSES_READELF" -d "$PYTHON_PREFIX/lib/libncursesw.so.6")"
           grep -Fq 'Library soname: [libncursesw.so.6]' <<<"$NCURSES_DYNAMIC"
           grep -Fq 'Library runpath: [$ORIGIN]' <<<"$NCURSES_DYNAMIC"
@@ -161,8 +162,11 @@ jobs:
           (out / 'SHA256SUMS').write_text('\n'.join(sums) + '\n')
           PY
           python3 scripts/validate_release.py release
-          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h build/bridge/lib/libpyspace_python.so | grep -q 'Machine:.*AArch64'
-          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" -h build/bridge/lib/libpyspace_python_cli.so | grep -q 'Machine:.*AArch64'
+          BRIDGE_READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          BRIDGE_JNI_HEADER="$("$BRIDGE_READELF" -h build/bridge/lib/libpyspace_python.so)"
+          BRIDGE_CLI_HEADER="$("$BRIDGE_READELF" -h build/bridge/lib/libpyspace_python_cli.so)"
+          grep -q 'Machine:.*AArch64' <<<"$BRIDGE_JNI_HEADER"
+          grep -q 'Machine:.*AArch64' <<<"$BRIDGE_CLI_HEADER"
       - name: Publish GitHub Release assets
         env:
           GH_TOKEN: ${{ github.token }}
