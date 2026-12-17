@@ -161,7 +161,7 @@ jobs:
               sums.append(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}")
           (out / 'SHA256SUMS').write_text('\n'.join(sums) + '\n')
           PY
-          python3 scripts/validate_release.py release
+          python3 scripts/validate_release.py release cpython
           BRIDGE_READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           BRIDGE_JNI_HEADER="$("$BRIDGE_READELF" -h build/bridge/lib/libpyspace_python.so)"
           BRIDGE_CLI_HEADER="$("$BRIDGE_READELF" -h build/bridge/lib/libpyspace_python_cli.so)"
