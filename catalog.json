@@ -3,6 +3,29 @@
   "repository": "MohsenMoslemi/PySpace-Python-Runtimes",
   "runtimes": [
     {
+      "id": "android-cpython-3.14.11",
+      "version": "3.14.11",
+      "implementation": "CPython",
+      "architecture": "arm64-v8a",
+      "minimumAndroidApi": 30,
+      "bridgeAbi": 4,
+      "releaseTag": "python-3.14.11",
+      "manifestUrl": "https://github.com/MohsenMoslemi/PySpace-Python-Runtimes/releases/download/python-3.14.11/release-manifest.json",
+      "prefixArchive": {
+        "file": "cpython-3.14.11-android-arm64.tar.gz",
+        "url": "https://github.com/MohsenMoslemi/PySpace-Python-Runtimes/releases/download/python-3.14.11/cpython-3.14.11-android-arm64.tar.gz",
+        "sha256": "f6c08e4ee4eace8bb0246a6f80741b1c6706bbff83fe937ba07bedc118d9a0f5",
+        "compressedBytes": 23020590,
+        "unpackedBytes": 81662835
+      },
+      "bridgeArchive": {
+        "file": "pyspace-bridge-3.14.11-android-arm64.tar.gz",
+        "url": "https://github.com/MohsenMoslemi/PySpace-Python-Runtimes/releases/download/python-3.14.11/pyspace-bridge-3.14.11-android-arm64.tar.gz",
+        "sha256": "5e8b1e3d6d8ad44b73058a8378545b30489ec0925068f070094be60363d6dd58",
+        "compressedBytes": 7990286
+      }
+    },
+    {
       "id": "android-cpython-3.13.18",
       "version": "3.13.18",
       "implementation": "CPython",
