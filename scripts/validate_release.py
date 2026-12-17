@@ -3,7 +3,14 @@
 import hashlib, json, re, struct, sys, tarfile
 from pathlib import Path
 
-release = Path(sys.argv[1] if len(sys.argv) > 1 else "release")
+if len(sys.argv) != 3:
+    raise SystemExit("Usage: validate_release.py RELEASE_DIR CPYTHON_SOURCE_DIR")
+release = Path(sys.argv[1])
+source = Path(sys.argv[2])
+source_version_file = source / "Include/patchlevel.h"
+assert source_version_file.is_file(), f"CPython source tree is incomplete: {source}"
+source_version = re.search(r'^#define PY_VERSION\s+"([^"]+)"', source_version_file.read_text(), re.MULTILINE)
+assert source_version and source_version.group(1) == json.loads((release / "release-manifest.json").read_text())["pythonVersion"], "CPython source version does not match release manifest"
 manifest = json.loads((release / "release-manifest.json").read_text())
 assert manifest["schemaVersion"] == 1
 assert manifest["implementation"] == "CPython"
@@ -31,12 +38,16 @@ with tarfile.open(release / manifest["prefixArchive"]["file"], "r:gz") as archiv
         "prefix/lib/libpython" + major_minor + ".so",
         "prefix/lib/python" + major_minor + "/os.py",
         "prefix/lib/python" + major_minor + "/lib-dynload",
-        "prefix/lib/python" + major_minor + "/_pyrepl/_minimal_curses.py",
         "prefix/lib/python" + major_minor + "/_pyrepl/readline.py",
         "prefix/lib/libncursesw.so.6",
         "prefix/share/terminfo/x/xterm-256color",
         "prefix/share/pyspace/runtime-support.json",
     }
+    # _minimal_curses.py is an upstream source capability, not a universal
+    # PyREPL requirement: CPython 3.14 removed it while older branches provide it.
+    minimal_curses_source = source / "Lib/_pyrepl/_minimal_curses.py"
+    if minimal_curses_source.is_file():
+        required.add("prefix/lib/python" + major_minor + "/_pyrepl/_minimal_curses.py")
     missing = required - names
     assert not missing, f"CPython prefix missing entries: {sorted(missing)}"
     runtime_support_member = archive.extractfile("prefix/share/pyspace/runtime-support.json")
